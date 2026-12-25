@@ -6,3 +6,5 @@ export * from "./binary";
 export * from "./convert";
 export * from "./ansiExport";
 export * from "./render";
+export * from "./relief";
+export * from "./view3d";

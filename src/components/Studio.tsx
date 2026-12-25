@@ -2,12 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } fro
 import {
   convertImage,
   DEFAULT_OPTIONS,
-  exportPngBlob,
+  DEFAULT_VIEW3D,
   exportText,
-  renderToCanvas,
   type ConvertOptions,
   type ConvertStyle,
+  type RotationAxis,
+  type RotationMode,
+  type View3DOptions,
 } from "../engine";
+import { GlyphScene3D, type GlyphScene3DHandle } from "./GlyphScene3D";
 import { useStudioImage } from "../hooks/useStudioImage";
 
 const SAMPLES = [
@@ -29,6 +32,18 @@ const STYLES: { id: ConvertStyle; label: string; hint: string }[] = [
   { id: "ascii", label: "ASCII", hint: "rampa" },
 ];
 
+const ROTATION_MODES: { id: RotationMode; label: string }[] = [
+  { id: "spin", label: "Girar" },
+  { id: "oscillate", label: "Oscilar" },
+  { id: "orbit", label: "Órbita" },
+];
+
+const ROTATION_AXES: { id: RotationAxis; label: string }[] = [
+  { id: "x", label: "Eixo X" },
+  { id: "y", label: "Eixo Y" },
+  { id: "z", label: "Eixo Z" },
+];
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -48,10 +63,12 @@ export function Studio() {
     SAMPLES[0].name,
   );
   const [options, setOptions] = useState<ConvertOptions>(DEFAULT_OPTIONS);
+  const [view, setView] = useState<View3DOptions>(DEFAULT_VIEW3D);
   const [pngScale, setPngScale] = useState<2 | 4>(2);
   const [status, setStatus] = useState("Pronto");
   const [dragging, setDragging] = useState(false);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const sceneRef = useRef<GlyphScene3DHandle>(null);
+  const canvasHostRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
 
@@ -64,19 +81,15 @@ export function Studio() {
     setOptions((prev) => ({ ...prev, ...partial }));
   }, []);
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const frame = previewRef.current;
-    if (!canvas || !grid || !frame) return;
-    const maxWidth = Math.max(280, frame.clientWidth - 32);
-    const maxHeight = Math.max(280, frame.clientHeight - 32);
-    const rawWidth = grid.columns * 0.6 * 13;
-    const rawHeight = grid.rows * 13;
-    const fit = Math.min(maxWidth / rawWidth, maxHeight / rawHeight, 1.8);
-    const fontSize = Math.max(6, 13 * fit);
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    renderToCanvas(canvas, grid, fontSize, ratio);
-  }, [grid]);
+  const patchView = useCallback((partial: Partial<View3DOptions>) => {
+    setView((prev) => ({ ...prev, ...partial }));
+  }, []);
+
+  const resetView = useCallback(() => {
+    const canvas = canvasHostRef.current?.querySelector("canvas");
+    canvas?.dispatchEvent(new Event("glyph-reset-view"));
+    setStatus("Perspetiva reposta");
+  }, []);
 
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
@@ -92,22 +105,6 @@ export function Studio() {
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
   }, [loadFile]);
-
-  useEffect(() => {
-    const onResize = () => {
-      const canvas = canvasRef.current;
-      const frame = previewRef.current;
-      if (!canvas || !grid || !frame) return;
-      const maxWidth = Math.max(280, frame.clientWidth - 32);
-      const maxHeight = Math.max(280, frame.clientHeight - 32);
-      const rawWidth = grid.columns * 0.6 * 13;
-      const rawHeight = grid.rows * 13;
-      const fit = Math.min(maxWidth / rawWidth, maxHeight / rawHeight, 1.8);
-      renderToCanvas(canvas, grid, Math.max(6, 13 * fit), Math.min(window.devicePixelRatio || 1, 2));
-    };
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [grid]);
 
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -134,10 +131,10 @@ export function Studio() {
   };
 
   const savePng = async () => {
-    if (!grid) return;
-    const blob = await exportPngBlob(grid, pngScale);
-    downloadBlob(blob, `glyph-${options.style}-${pngScale}x.png`);
-    setStatus(`PNG ${pngScale}× exportado`);
+    if (!grid || !sceneRef.current) return;
+    const blob = await sceneRef.current.exportPng(pngScale);
+    downloadBlob(blob, `glyph-${options.style}-3d-${pngScale}x.png`);
+    setStatus(`PNG 3D ${pngScale}× exportado`);
   };
 
   return (
@@ -151,7 +148,7 @@ export function Studio() {
       </header>
 
       <main className="grid min-h-[calc(100svh-65px)] lg:grid-cols-[340px_1fr]">
-        <aside className="border-b border-white/8 bg-[#0c0c0e] p-5 lg:border-r lg:border-b-0">
+        <aside className="border-b border-white/8 bg-[#0c0c0e] p-5 lg:max-h-[calc(100svh-65px)] lg:overflow-y-auto lg:border-r lg:border-b-0">
           <section
             className={`rounded-2xl border border-dashed p-4 transition ${
               dragging ? "border-white bg-white/6" : "border-white/15 bg-white/2"
@@ -230,6 +227,113 @@ export function Studio() {
                 </button>
               ))}
             </div>
+          </section>
+
+          <section className="mt-5 space-y-3">
+            <p className="text-xs tracking-[0.18em] text-zinc-500 uppercase">Volume 3D</p>
+            <label className="flex items-center justify-between rounded-xl border border-white/10 px-3 py-2 text-sm">
+              Auto-rotação
+              <input
+                data-control="auto-rotate"
+                type="checkbox"
+                checked={view.autoRotate}
+                onChange={(event) => patchView({ autoRotate: event.target.checked })}
+              />
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {ROTATION_MODES.map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  data-anim-mode={mode.id}
+                  onClick={() => patchView({ mode: mode.id })}
+                  className={`rounded-lg border px-2 py-2 text-xs ${
+                    view.mode === mode.id ? "border-white bg-white text-black" : "border-white/10"
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+            <label className="block">
+              <span className="flex justify-between text-xs text-zinc-400">
+                Velocidade <span className="font-mono text-zinc-200">{view.speed.toFixed(1)}</span>
+              </span>
+              <input
+                data-control="anim-speed"
+                type="range"
+                min={0.2}
+                max={2.4}
+                step={0.1}
+                value={view.speed}
+                onChange={(event) => patchView({ speed: Number(event.target.value) })}
+                className="mt-2 w-full accent-white"
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-anim-dir="cw"
+                onClick={() => patchView({ direction: 1 })}
+                className={`rounded-lg border px-2 py-2 text-xs ${
+                  view.direction === 1 ? "border-white bg-white text-black" : "border-white/10"
+                }`}
+              >
+                Horário
+              </button>
+              <button
+                type="button"
+                data-anim-dir="ccw"
+                onClick={() => patchView({ direction: -1 })}
+                className={`rounded-lg border px-2 py-2 text-xs ${
+                  view.direction === -1 ? "border-white bg-white text-black" : "border-white/10"
+                }`}
+              >
+                Anti-horário
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {ROTATION_AXES.map((axis) => (
+                <button
+                  key={axis.id}
+                  type="button"
+                  data-anim-axis={axis.id}
+                  onClick={() => patchView({ axis: axis.id })}
+                  className={`rounded-lg border px-2 py-2 text-xs ${
+                    view.axis === axis.id ? "border-white bg-white text-black" : "border-white/10"
+                  }`}
+                >
+                  {axis.label}
+                </button>
+              ))}
+            </div>
+            <label className="block">
+              <span className="flex justify-between text-xs text-zinc-400">
+                Relevo <span className="font-mono text-zinc-200">{view.depth.toFixed(1)}</span>
+              </span>
+              <input
+                data-control="relief"
+                type="range"
+                min={0.8}
+                max={7}
+                step={0.1}
+                value={view.depth}
+                onChange={(event) => patchView({ depth: Number(event.target.value) })}
+                className="mt-2 w-full accent-white"
+              />
+            </label>
+            <button
+              type="button"
+              data-anim="reset"
+              onClick={resetView}
+              className="w-full rounded-lg border border-white/10 px-3 py-2 text-xs"
+            >
+              Repor perspetiva
+            </button>
+            <p className="text-[11px] leading-5 text-zinc-500">
+              Arraste a vista para girar e use o scroll para aproximar. A arte ganha volume pelo relevo da
+              luminosidade.
+            </p>
           </section>
 
           <section className="mt-5 space-y-4">
@@ -431,7 +535,7 @@ export function Studio() {
               onClick={() => void savePng()}
               className="w-full rounded-lg bg-white px-3 py-2 text-sm font-medium text-black"
             >
-              Baixar PNG em alta resolução
+              Baixar PNG 3D em alta resolução
             </button>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -457,7 +561,7 @@ export function Studio() {
         <section className="flex min-h-[70vh] flex-col">
           <div className="flex items-center justify-between border-b border-white/8 px-5 py-3 text-xs text-zinc-500">
             <p>
-              {image ? image.name : "Nenhuma imagem"} · {options.style === "binary" ? "Binário" : options.style.toUpperCase()}
+              {image ? image.name : "Nenhuma imagem"} · {options.style === "binary" ? "Binário" : options.style.toUpperCase()} · 3D
             </p>
             <p className="font-mono">
               {grid ? `${grid.columns} × ${grid.rows}` : "—"} {loading ? "· carregando" : ""}
@@ -466,14 +570,15 @@ export function Studio() {
           <div
             ref={previewRef}
             data-preview="studio"
-            className="flex flex-1 items-center justify-center overflow-auto p-4"
+            className="relative min-h-[70vh] flex-1 overflow-hidden"
             style={{ background: options.background }}
           >
-            <canvas
-              ref={canvasRef}
-              data-canvas="preview"
-              className="max-h-full max-w-full shadow-[0_0_80px_rgba(255,255,255,0.04)]"
-            />
+            <div ref={canvasHostRef} className="absolute inset-0">
+              <GlyphScene3D ref={sceneRef} grid={grid} view={view} />
+            </div>
+            <p className="pointer-events-none absolute bottom-4 left-4 rounded-full border border-white/10 bg-black/45 px-3 py-1 text-[11px] text-zinc-300">
+              Arraste para girar · scroll para zoom
+            </p>
           </div>
         </section>
       </main>
