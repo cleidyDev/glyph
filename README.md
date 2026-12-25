@@ -2,7 +2,7 @@
 
 Glyph é um estúdio web que converte qualquer imagem em arte tipográfica nítida sobre fundo escuro. A luminosidade de cada região vira densidade e brilho de caracteres, para o assunto emergir do preto com alinhamento monoespaçado.
 
-A interface está em português. Todo o processamento acontece no navegador.
+A interface está em português. Todo o processamento acontece no navegador. A página é servida pelo Astro; o estúdio interativo roda como ilha React (`client:only="react"`), porque a pré-visualização usa Canvas e outras APIs do navegador.
 
 ## Recursos
 
@@ -67,7 +67,7 @@ npm install
 npm run dev
 ```
 
-Abra o endereço indicado pelo Vite. Para gerar a versão de produção:
+Abra o endereço indicado pelo Astro. Para gerar a versão de produção:
 
 ```bash
 npm run build
@@ -82,6 +82,13 @@ O motor de conversão (binário, ANSI, ASCII e mapeamento de cores) tem testes u
 npm test
 ```
 
+A checagem de tipos do Astro e o lint ficam em:
+
+```bash
+npm run check
+npm run lint
+```
+
 ## Exportação ANSI
 
 No estilo ANSI, o arquivo `.ans` usa sequências de escape válidas:
@@ -92,4 +99,4 @@ No estilo ANSI, o arquivo `.ans` usa sequências de escape válidas:
 
 ## Stack
 
-Vite, React, TypeScript, Tailwind CSS e Canvas 2D. As imagens de exemplo ficam em `public/samples/`.
+Astro, `@astrojs/react`, React, TypeScript, Tailwind CSS v4 e Canvas 2D. O motor de conversão permanece em `src/engine/`. As imagens de exemplo ficam em `public/samples/`.

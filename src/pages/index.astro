@@ -1,0 +1,15 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { Studio } from "../components/Studio";
+---
+
+<Layout>
+  <Studio client:only="react">
+    <div
+      slot="fallback"
+      class="flex min-h-svh items-center justify-center bg-[#070708] font-mono text-sm tracking-[0.28em] text-zinc-500"
+    >
+      GLYPH
+    </div>
+  </Studio>
+</Layout>

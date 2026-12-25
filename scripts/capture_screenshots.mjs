@@ -1,9 +1,13 @@
 import { chromium } from "playwright";
 import { mkdir, copyFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const docs = "/workspace/docs/screenshots";
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const docs = path.join(root, "docs/screenshots");
 const artifacts = "/opt/cursor/artifacts";
+const baseUrl = process.env.GLYPH_PREVIEW_URL ?? "http://127.0.0.1:4321/";
+
 await mkdir(docs, { recursive: true });
 await mkdir(artifacts, { recursive: true });
 
@@ -14,6 +18,14 @@ const browser = await chromium.launch({
 const page = await browser.newPage({
   viewport: { width: 1440, height: 1100 },
   deviceScaleFactor: 1,
+});
+
+const consoleErrors = [];
+page.on("console", (msg) => {
+  if (msg.type() === "error") consoleErrors.push(msg.text());
+});
+page.on("pageerror", (error) => {
+  consoleErrors.push(error.message);
 });
 
 async function save(name, fullPage = false) {
@@ -28,7 +40,7 @@ async function saveCanvas(name) {
   await copyFile(dest, path.join(artifacts, name));
 }
 
-await page.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
+await page.goto(baseUrl, { waitUntil: "networkidle" });
 await page.waitForSelector("[data-canvas='preview']");
 await page.waitForTimeout(900);
 
@@ -70,6 +82,10 @@ await page.click("[data-export='png']");
 const download = await downloadPromise;
 await download.saveAs(path.join(docs, "glyph-export-2x.png"));
 await copyFile(path.join(docs, "glyph-export-2x.png"), path.join(artifacts, "glyph-export-2x.png"));
+
+if (consoleErrors.length > 0) {
+  throw new Error(`console errors:\n${consoleErrors.join("\n")}`);
+}
 
 await browser.close();
 console.log("screenshots written to", docs);
