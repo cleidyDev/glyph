@@ -1,16 +1,49 @@
-import { applyTone, mixRgb, parseHex, quantizeAnsi, scaleRgb } from "./color";
+import { applyTone, luminance, mixRgb, parseHex, quantizeAnsi, scaleRgb } from "./color";
 import { gridToAnsi, gridToPlainText } from "./ansiExport";
-import { chooseBinaryMark, sculptBinaryTone, sculptTone } from "./binary";
+import { binarySourceLuminance, chooseBinaryMark, sculptBinaryTone, sculptTone } from "./binary";
 import { ASCII_RAMPS, rampChar, shadeChar } from "./ramps";
 import { gridSize, sampleGrid, type SampleCell } from "./sample";
 import type { ConvertOptions, GlyphCell, GlyphGrid, RasterImage, Rgb } from "./types";
 
+function crushBlack(lum: number, maxLum: number, invert: boolean): number {
+  if (!invert && (lum < 0.042 || maxLum < 0.07 || (lum < 0.12 && maxLum < 0.13))) return 0;
+  return lum;
+}
+
 function toneSample(sample: SampleCell, options: ConvertOptions) {
   return {
-    lum: sculptTone(applyTone(sample.luminance, options.brightness, options.contrast, options.invert)),
-    topLum: sculptTone(applyTone(sample.topLum, options.brightness, options.contrast, options.invert)),
-    bottomLum: sculptTone(applyTone(sample.bottomLum, options.brightness, options.contrast, options.invert)),
+    lum: sculptTone(
+      applyTone(
+        crushBlack(sample.luminance, sample.maxLum, options.invert),
+        options.brightness,
+        options.contrast,
+        options.invert,
+      ),
+    ),
+    topLum: sculptTone(
+      applyTone(
+        crushBlack(sample.topLum, sample.maxLum, options.invert),
+        options.brightness,
+        options.contrast,
+        options.invert,
+      ),
+    ),
+    bottomLum: sculptTone(
+      applyTone(
+        crushBlack(sample.bottomLum, sample.maxLum, options.invert),
+        options.brightness,
+        options.contrast,
+        options.invert,
+      ),
+    ),
   };
+}
+
+function liftOriginal(color: Rgb, lum: number): Rgb {
+  const sourceLum = luminance(color);
+  if (sourceLum >= 0.42) return color;
+  const gain = 1.12 + (0.42 - sourceLum) * 1.15 + (1 - lum) * 0.1;
+  return scaleRgb(color, gain);
 }
 
 function resolveSolid(options: ConvertOptions): { fg: Rgb; bg: Rgb } {
@@ -27,7 +60,8 @@ function mapBinaryCell(
   options: ConvertOptions,
   solid: { fg: Rgb; bg: Rgb },
 ): GlyphCell {
-  const toned = applyTone(sample.luminance, options.brightness, options.contrast, options.invert);
+  const sourceLum = binarySourceLuminance(sample, options.invert);
+  const toned = applyTone(sourceLum, options.brightness, options.contrast, options.invert);
   const lum = sculptBinaryTone(toned);
   const mark = chooseBinaryMark(sample, lum, col, row);
   const source = sample.color;
@@ -35,7 +69,7 @@ function mapBinaryCell(
   if (mark.char === " ") {
     fg = solid.bg;
   } else if (options.originalColors) {
-    fg = mixRgb(solid.bg, source, Math.max(0.35, mark.weight));
+    fg = mixRgb(solid.bg, liftOriginal(source, lum), Math.max(0.35, mark.weight));
   } else {
     fg = mixRgb(solid.bg, solid.fg, mark.weight);
   }
@@ -55,7 +89,7 @@ function mapAsciiCell(
   if (char === " ") {
     fg = solid.bg;
   } else if (options.originalColors) {
-    fg = source;
+    fg = liftOriginal(source, lum);
   } else {
     fg = mixRgb(solid.bg, solid.fg, 0.28 + 0.72 * lum);
   }
@@ -81,7 +115,7 @@ function mapAnsiCell(
     if (char === " ") {
       fg = solid.bg;
     } else if (options.originalColors) {
-      fg = quantizeAnsi(tintToward(source, tones.lum, options.invert), options.ansiColorMode);
+      fg = quantizeAnsi(tintToward(liftOriginal(source, tones.lum), tones.lum, options.invert), options.ansiColorMode);
     } else {
       fg = mixRgb(solid.bg, solid.fg, Math.max(0.2, tones.lum));
     }
@@ -91,10 +125,13 @@ function mapAnsiCell(
   const delta = tones.topLum - tones.bottomLum;
   if (Math.abs(delta) >= 0.12) {
     const top = options.originalColors
-      ? quantizeAnsi(tintToward(sample.top, tones.topLum, options.invert), options.ansiColorMode)
+      ? quantizeAnsi(tintToward(liftOriginal(sample.top, tones.topLum), tones.topLum, options.invert), options.ansiColorMode)
       : mixRgb(solid.bg, solid.fg, tones.topLum);
     const bottom = options.originalColors
-      ? quantizeAnsi(tintToward(sample.bottom, tones.bottomLum, options.invert), options.ansiColorMode)
+      ? quantizeAnsi(
+          tintToward(liftOriginal(sample.bottom, tones.bottomLum), tones.bottomLum, options.invert),
+          options.ansiColorMode,
+        )
       : mixRgb(solid.bg, solid.fg, tones.bottomLum);
     if (delta >= 0) {
       return { char: "▀", fg: top, bg: bottom, luminance: tones.lum, source };
@@ -107,7 +144,7 @@ function mapAnsiCell(
   if (char === " ") {
     fg = solid.bg;
   } else if (options.originalColors) {
-    fg = quantizeAnsi(tintToward(source, tones.lum, options.invert), options.ansiColorMode);
+    fg = quantizeAnsi(tintToward(liftOriginal(source, tones.lum), tones.lum, options.invert), options.ansiColorMode);
   } else {
     fg = mixRgb(solid.bg, solid.fg, Math.max(0.18, tones.lum));
   }
@@ -131,6 +168,7 @@ export function convertImage(image: RasterImage, options: ConvertOptions): Glyph
 
   if (options.style === "binary") {
     carveBinaryPits(cells, columns, rows, resolveSolid(options).bg);
+    fillBinaryPinholes(cells, samples, columns, rows, solid, options);
   }
 
   return { columns, rows, cells, options };
@@ -142,18 +180,22 @@ function carveBinaryPits(cells: GlyphCell[], columns: number, rows: number, back
     for (let col = 1; col < columns - 1; col += 1) {
       const index = row * columns + col;
       const lum = snapshot[index] ?? 0;
-      if (lum < 0.08 || lum > 0.62) continue;
+      if (lum < 0.1 || lum > 0.5) continue;
       let neighbor = 0;
       let count = 0;
+      let darkNeighbors = 0;
       for (let dy = -1; dy <= 1; dy += 1) {
         for (let dx = -1; dx <= 1; dx += 1) {
           if (dx === 0 && dy === 0) continue;
-          neighbor += snapshot[(row + dy) * columns + (col + dx)] ?? 0;
+          const value = snapshot[(row + dy) * columns + (col + dx)] ?? 0;
+          neighbor += value;
           count += 1;
+          if (value < 0.08) darkNeighbors += 1;
         }
       }
+      if (darkNeighbors >= 3) continue;
       const avg = neighbor / count;
-      if (avg - lum > 0.17) {
+      if (avg - lum > 0.26) {
         cells[index] = {
           ...cells[index]!,
           char: " ",
@@ -161,6 +203,43 @@ function carveBinaryPits(cells: GlyphCell[], columns: number, rows: number, back
           luminance: lum,
         };
       }
+    }
+  }
+}
+
+function fillBinaryPinholes(
+  cells: GlyphCell[],
+  samples: SampleCell[],
+  columns: number,
+  rows: number,
+  solid: { fg: Rgb; bg: Rgb },
+  options: ConvertOptions,
+) {
+  const occupied = cells.map((cell) => cell.char !== " ");
+  for (let row = 1; row < rows - 1; row += 1) {
+    for (let col = 1; col < columns - 1; col += 1) {
+      const index = row * columns + col;
+      if (occupied[index]) continue;
+      const sample = samples[index];
+      if (!sample || sample.maxLum < 0.28 || sample.luminance < 0.16) continue;
+      let neighbors = 0;
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          if (dx === 0 && dy === 0) continue;
+          if (occupied[(row + dy) * columns + (col + dx)]) neighbors += 1;
+        }
+      }
+      if (neighbors < 6) continue;
+      const lum = Math.max(cells[index]?.luminance ?? 0, 0.24);
+      cells[index] = {
+        char: lum >= 0.5 ? "0" : "1",
+        fg: options.originalColors
+          ? mixRgb(solid.bg, liftOriginal(sample.color, lum), 0.55 + lum * 0.35)
+          : mixRgb(solid.bg, solid.fg, 0.42 + lum * 0.4),
+        bg: null,
+        luminance: lum,
+        source: sample.color,
+      };
     }
   }
 }

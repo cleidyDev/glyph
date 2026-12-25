@@ -8,8 +8,8 @@ export const ASCII_RAMPS: Record<AsciiRampId, string> = {
 
 export const ANSI_SHADES = [" ", "░", "▒", "▓", "█"] as const;
 
-export const BINARY_DARK_THRESHOLD = 0.048;
-export const BINARY_HIGHLIGHT = 0.74;
+export const BINARY_DARK_THRESHOLD = 0.062;
+export const BINARY_HIGHLIGHT = 0.7;
 
 export function rampChar(ramp: string, luminance: number): string {
   if (!ramp.length) return " ";

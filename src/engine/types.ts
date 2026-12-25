@@ -50,8 +50,8 @@ export interface GlyphGrid {
 export const DEFAULT_OPTIONS: ConvertOptions = {
   style: "binary",
   columns: 76,
-  contrast: 16,
-  brightness: 6,
+  contrast: 18,
+  brightness: 8,
   invert: false,
   foreground: "#FFFFFF",
   background: "#000000",

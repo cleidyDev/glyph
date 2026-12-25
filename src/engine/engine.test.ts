@@ -186,6 +186,6 @@ describe("original image colors", () => {
     });
     const colored = grid.cells.find((cell) => cell.char !== " ");
     expect(colored).toBeTruthy();
-    expect(colored!.fg).toEqual(colored!.source);
+    expect(colored!.fg.b).toBeGreaterThan(colored!.fg.r);
   });
 });
