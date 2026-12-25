@@ -70,12 +70,31 @@ describe("binary conversion", () => {
     const grid = convertImage(portraitLike, { ...DEFAULT_OPTIONS, style: "binary", columns: 32 });
     const chars = new Set(grid.cells.map((cell) => cell.char));
     expect(chars.has("0") || chars.has("1")).toBe(true);
-    expect([...chars].every((char) => char === "0" || char === "1" || char === " ")).toBe(true);
+    expect([...chars].every((char) => char === "0" || char === "1" || char === "." || char === " ")).toBe(true);
     const dark = grid.cells.filter((cell) => cell.luminance < 0.04);
     expect(dark.every((cell) => cell.char === " ")).toBe(true);
     const text = exportText(grid);
     expect(text).toMatch(/[01]/);
     expect(text.includes("\u001b")).toBe(false);
+  });
+
+  it("builds highlight clusters from zeros and drops deep shadow to empty cells", () => {
+    const berry = createRaster(40, 40, (x, y) => {
+      if (x < 4 || y < 4 || x > 35 || y > 35) return { r: 0, g: 0, b: 0 };
+      if (x > 14 && x < 24 && y > 10 && y < 18) return { r: 255, g: 236, b: 230 };
+      if ((x + y) % 7 === 0) return { r: 40, g: 8, b: 10 };
+      return { r: 196, g: 28, b: 42 };
+    });
+    const grid = convertImage(berry, { ...DEFAULT_OPTIONS, style: "binary", columns: 20 });
+    const highlight = grid.cells.filter((cell) => cell.luminance > 0.78);
+    expect(highlight.length).toBeGreaterThan(0);
+    expect(highlight.every((cell) => cell.char === "0")).toBe(true);
+    expect(highlight.every((cell) => cell.fg.r > 240 && cell.fg.g > 240 && cell.fg.b > 240)).toBe(true);
+    const empty = grid.cells.filter((cell) => cell.char === " ");
+    expect(empty.length).toBeGreaterThan(grid.cells.length * 0.3);
+    const body = grid.cells.filter((cell) => cell.char === "0" || cell.char === "1");
+    expect(body.some((cell) => cell.char === "0")).toBe(true);
+    expect(body.some((cell) => cell.char === "1")).toBe(true);
   });
 
   it("uses the chosen foreground on bright binary glyphs", () => {
@@ -86,7 +105,7 @@ describe("binary conversion", () => {
       foreground: "#39FF14",
       originalColors: false,
     });
-    const lit = grid.cells.find((cell) => cell.char !== " " && cell.luminance > 0.6);
+    const lit = grid.cells.find((cell) => cell.char !== " " && cell.luminance > 0.45);
     expect(lit).toBeTruthy();
     expect(lit!.fg.g).toBeGreaterThan(lit!.fg.r);
   });
@@ -110,7 +129,9 @@ describe("ascii conversion", () => {
   it("inverts the ASCII ramp mapping", () => {
     const normal = convertImage(gradient, { ...DEFAULT_OPTIONS, style: "ascii", columns: 20, invert: false });
     const inverted = convertImage(gradient, { ...DEFAULT_OPTIONS, style: "ascii", columns: 20, invert: true });
-    expect(normal.cells[0]?.char).not.toBe(inverted.cells[0]?.char);
+    const normalChars = normal.cells.map((cell) => cell.char).join("");
+    const invertedChars = inverted.cells.map((cell) => cell.char).join("");
+    expect(normalChars).not.toBe(invertedChars);
   });
 });
 

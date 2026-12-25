@@ -16,10 +16,11 @@ export function measureGrid(
   fontSize: number,
   ctx?: CanvasRenderingContext2D,
   fontFamily = '"JetBrains Mono", ui-monospace, monospace',
+  fontWeight = 700,
 ): RenderMetrics {
   let cellWidth = fontSize * 0.6;
   if (ctx) {
-    ctx.font = `${fontSize}px ${fontFamily}`;
+    ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
     cellWidth = Math.max(1, ctx.measureText("0").width);
   }
   const cellHeight = fontSize;
@@ -77,12 +78,13 @@ export function renderGrid(
   fontSize: number,
   fontFamily = '"JetBrains Mono", ui-monospace, monospace',
 ): RenderMetrics {
-  const metrics = measureGrid(grid, fontSize, ctx, fontFamily);
+  const fontWeight = grid.options.style === "binary" ? 700 : 500;
+  const metrics = measureGrid(grid, fontSize, ctx, fontFamily, fontWeight);
   const bg = parseHex(grid.options.background);
   ctx.save();
   ctx.fillStyle = rgbCss(bg);
   ctx.fillRect(0, 0, metrics.width, metrics.height);
-  ctx.font = `${fontSize}px ${fontFamily}`;
+  ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.imageSmoothingEnabled = false;
@@ -117,7 +119,8 @@ export function renderToCanvas(
   pixelRatio = 1,
 ): RenderMetrics {
   const probe = canvas.getContext("2d");
-  const metrics = measureGrid(grid, fontSize, probe ?? undefined);
+  const fontWeight = grid.options.style === "binary" ? 700 : 500;
+  const metrics = measureGrid(grid, fontSize, probe ?? undefined, undefined, fontWeight);
   canvas.width = Math.max(1, Math.round(metrics.width * pixelRatio));
   canvas.height = Math.max(1, Math.round(metrics.height * pixelRatio));
   canvas.style.width = `${metrics.width}px`;
@@ -133,7 +136,8 @@ export async function exportPngBlob(grid: GlyphGrid, scale: number): Promise<Blo
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas indisponível");
-  const metrics = measureGrid(grid, fontSize, ctx);
+  const fontWeight = grid.options.style === "binary" ? 700 : 500;
+  const metrics = measureGrid(grid, fontSize, ctx, undefined, fontWeight);
   canvas.width = metrics.width;
   canvas.height = metrics.height;
   renderGrid(ctx, grid, fontSize);

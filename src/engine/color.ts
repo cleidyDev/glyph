@@ -64,6 +64,14 @@ export function luminance({ r, g, b }: Rgb): number {
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
 
+export function glyphBrightness(color: Rgb): number {
+  const luma = luminance(color);
+  const peak = Math.max(color.r, color.g, color.b) / 255;
+  const floor = Math.min(color.r, color.g, color.b) / 255;
+  const chroma = peak - floor;
+  return clamp01(luma * (1 - 0.38 * chroma) + peak * (0.34 * chroma + 0.08));
+}
+
 export function mixRgb(a: Rgb, b: Rgb, t: number): Rgb {
   const k = clamp01(t);
   return {

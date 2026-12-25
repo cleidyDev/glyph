@@ -6,7 +6,7 @@ A interface está em português. Todo o processamento acontece no navegador.
 
 ## Recursos
 
-- **Binário**: `0` e `1` mapeados por luminosidade, no visual de alto contraste em `#000000`
+- **Binário**: `0` e `1` esculpidos por luminosidade — destaques em `0` branco, meios-tons mistos, sombras em marcas fracas e fundo preto puro
 - **ANSI**: blocos e sombras (`█ ▓ ▒ ░`) e meios-blocos (`▀ ▄`), com paletas de 16 cores, 256 cores e truecolor
 - **ASCII**: rampas Padrão, Detalhada e Mínima, com inversão
 - Cor personalizada dos caracteres, com atalhos branco, verde terminal, âmbar e ciano
@@ -43,6 +43,22 @@ A interface está em português. Todo o processamento acontece no navegador.
 ### Cores originais
 
 ![ANSI do exemplo Neon com cores originais](docs/screenshots/colors-original.png)
+
+### Morango em Binário
+
+![Morango convertido em arte binária](docs/screenshots/strawberry-binary.png)
+
+### Estúdio com o morango
+
+![Estúdio Glyph com o morango carregado em modo Binário](docs/screenshots/strawberry-studio.png)
+
+### Morango em ANSI
+
+![Morango em ANSI com cores originais](docs/screenshots/strawberry-ansi.png)
+
+### Morango em ASCII
+
+![Morango em ASCII](docs/screenshots/strawberry-ascii.png)
 
 ## Como rodar
 

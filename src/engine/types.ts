@@ -49,9 +49,9 @@ export interface GlyphGrid {
 
 export const DEFAULT_OPTIONS: ConvertOptions = {
   style: "binary",
-  columns: 132,
-  contrast: 28,
-  brightness: 8,
+  columns: 76,
+  contrast: 16,
+  brightness: 6,
   invert: false,
   foreground: "#FFFFFF",
   background: "#000000",
@@ -61,4 +61,4 @@ export const DEFAULT_OPTIONS: ConvertOptions = {
   ansiCharset: "halfblock",
 };
 
-export const CHAR_ASPECT = 0.55;
+export const CHAR_ASPECT = 0.62;

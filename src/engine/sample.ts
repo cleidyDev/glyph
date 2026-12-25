@@ -1,9 +1,11 @@
 import { CHAR_ASPECT, type RasterImage, type Rgb } from "./types";
-import { luminance } from "./color";
+import { glyphBrightness } from "./color";
 
 export interface SampleCell {
   color: Rgb;
   luminance: number;
+  minLum: number;
+  maxLum: number;
   top: Rgb;
   bottom: Rgb;
   topLum: number;
@@ -32,13 +34,19 @@ function readPixel(image: RasterImage, x: number, y: number): Rgb {
   };
 }
 
+interface RegionSample {
+  color: Rgb;
+  minLum: number;
+  maxLum: number;
+}
+
 function averageRegion(
   image: RasterImage,
   x0: number,
   y0: number,
   x1: number,
   y1: number,
-): Rgb {
+): RegionSample {
   const left = Math.max(0, Math.floor(x0));
   const top = Math.max(0, Math.floor(y0));
   const right = Math.min(image.width, Math.max(left + 1, Math.ceil(x1)));
@@ -47,22 +55,33 @@ function averageRegion(
   let g = 0;
   let b = 0;
   let count = 0;
-  const stepX = Math.max(1, Math.floor((right - left) / 6));
-  const stepY = Math.max(1, Math.floor((bottom - top) / 6));
+  let minLum = 1;
+  let maxLum = 0;
+  const stepX = Math.max(1, Math.floor((right - left) / 8));
+  const stepY = Math.max(1, Math.floor((bottom - top) / 8));
   for (let y = top; y < bottom; y += stepY) {
     for (let x = left; x < right; x += stepX) {
       const px = readPixel(image, x, y);
+      const lum = glyphBrightness(px);
       r += px.r;
       g += px.g;
       b += px.b;
+      minLum = Math.min(minLum, lum);
+      maxLum = Math.max(maxLum, lum);
       count += 1;
     }
   }
-  if (count === 0) return { r: 0, g: 0, b: 0 };
+  if (count === 0) {
+    return { color: { r: 0, g: 0, b: 0 }, minLum: 0, maxLum: 0 };
+  }
   return {
-    r: Math.round(r / count),
-    g: Math.round(g / count),
-    b: Math.round(b / count),
+    color: {
+      r: Math.round(r / count),
+      g: Math.round(g / count),
+      b: Math.round(b / count),
+    },
+    minLum,
+    maxLum,
   };
 }
 
@@ -78,16 +97,18 @@ export function sampleGrid(image: RasterImage, columns: number, rows: number): S
       const y0 = row * cellH;
       const y1 = (row + 1) * cellH;
       const mid = (y0 + y1) / 2;
-      const color = averageRegion(image, x0, y0, x1, y1);
+      const region = averageRegion(image, x0, y0, x1, y1);
       const top = averageRegion(image, x0, y0, x1, mid);
       const bottom = averageRegion(image, x0, mid, x1, y1);
       cells.push({
-        color,
-        luminance: luminance(color),
-        top,
-        bottom,
-        topLum: luminance(top),
-        bottomLum: luminance(bottom),
+        color: region.color,
+        luminance: glyphBrightness(region.color),
+        minLum: region.minLum,
+        maxLum: region.maxLum,
+        top: top.color,
+        bottom: bottom.color,
+        topLum: glyphBrightness(top.color),
+        bottomLum: glyphBrightness(bottom.color),
       });
     }
   }

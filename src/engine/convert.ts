@@ -1,14 +1,15 @@
 import { applyTone, mixRgb, parseHex, quantizeAnsi, scaleRgb } from "./color";
 import { gridToAnsi, gridToPlainText } from "./ansiExport";
-import { ASCII_RAMPS, BINARY_DARK_THRESHOLD, rampChar, shadeChar } from "./ramps";
+import { chooseBinaryMark, sculptBinaryTone, sculptTone } from "./binary";
+import { ASCII_RAMPS, rampChar, shadeChar } from "./ramps";
 import { gridSize, sampleGrid, type SampleCell } from "./sample";
 import type { ConvertOptions, GlyphCell, GlyphGrid, RasterImage, Rgb } from "./types";
 
 function toneSample(sample: SampleCell, options: ConvertOptions) {
   return {
-    lum: applyTone(sample.luminance, options.brightness, options.contrast, options.invert),
-    topLum: applyTone(sample.topLum, options.brightness, options.contrast, options.invert),
-    bottomLum: applyTone(sample.bottomLum, options.brightness, options.contrast, options.invert),
+    lum: sculptTone(applyTone(sample.luminance, options.brightness, options.contrast, options.invert)),
+    topLum: sculptTone(applyTone(sample.topLum, options.brightness, options.contrast, options.invert)),
+    bottomLum: sculptTone(applyTone(sample.bottomLum, options.brightness, options.contrast, options.invert)),
   };
 }
 
@@ -19,11 +20,6 @@ function resolveSolid(options: ConvertOptions): { fg: Rgb; bg: Rgb } {
   };
 }
 
-function binaryChar(col: number, row: number, lum: number): string {
-  const bit = (col * 17 + row * 31 + Math.round(lum * 11)) & 1;
-  return bit === 0 ? "0" : "1";
-}
-
 function mapBinaryCell(
   sample: SampleCell,
   col: number,
@@ -31,19 +27,19 @@ function mapBinaryCell(
   options: ConvertOptions,
   solid: { fg: Rgb; bg: Rgb },
 ): GlyphCell {
-  const { lum } = toneSample(sample, options);
-  const visible = lum >= BINARY_DARK_THRESHOLD;
-  const char = visible ? binaryChar(col, row, lum) : " ";
+  const toned = applyTone(sample.luminance, options.brightness, options.contrast, options.invert);
+  const lum = sculptBinaryTone(toned);
+  const mark = chooseBinaryMark(sample, lum, col, row);
   const source = sample.color;
   let fg: Rgb;
-  if (!visible) {
+  if (mark.char === " ") {
     fg = solid.bg;
   } else if (options.originalColors) {
-    fg = mixRgb(solid.bg, source, Math.max(0.22, lum));
+    fg = mixRgb(solid.bg, source, Math.max(0.35, mark.weight));
   } else {
-    fg = mixRgb(solid.bg, solid.fg, 0.22 + 0.78 * Math.pow(lum, 0.72));
+    fg = mixRgb(solid.bg, solid.fg, mark.weight);
   }
-  return { char, fg, bg: null, luminance: lum, source };
+  return { char: mark.char, fg, bg: null, luminance: lum, source };
 }
 
 function mapAsciiCell(
@@ -133,7 +129,40 @@ export function convertImage(image: RasterImage, options: ConvertOptions): Glyph
     return mapAnsiCell(sample, options, solid);
   });
 
+  if (options.style === "binary") {
+    carveBinaryPits(cells, columns, rows, resolveSolid(options).bg);
+  }
+
   return { columns, rows, cells, options };
+}
+
+function carveBinaryPits(cells: GlyphCell[], columns: number, rows: number, background: Rgb) {
+  const snapshot = cells.map((cell) => cell.luminance);
+  for (let row = 1; row < rows - 1; row += 1) {
+    for (let col = 1; col < columns - 1; col += 1) {
+      const index = row * columns + col;
+      const lum = snapshot[index] ?? 0;
+      if (lum < 0.08 || lum > 0.62) continue;
+      let neighbor = 0;
+      let count = 0;
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          if (dx === 0 && dy === 0) continue;
+          neighbor += snapshot[(row + dy) * columns + (col + dx)] ?? 0;
+          count += 1;
+        }
+      }
+      const avg = neighbor / count;
+      if (avg - lum > 0.17) {
+        cells[index] = {
+          ...cells[index]!,
+          char: " ",
+          fg: background,
+          luminance: lum,
+        };
+      }
+    }
+  }
 }
 
 export function exportText(grid: GlyphGrid): string {
