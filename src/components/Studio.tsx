@@ -17,6 +17,8 @@ const SAMPLES = [
   { id: "retrato", name: "Retrato", url: "/samples/retrato.png" },
   { id: "paisagem", name: "Paisagem", url: "/samples/paisagem.png" },
   { id: "neon", name: "Neon", url: "/samples/neon.png" },
+  { id: "circulo", name: "Círculo", url: "/samples/circulo.png" },
+  { id: "morango", name: "Morango", url: "/samples/morango.png" },
 ] as const;
 
 const FG_PRESETS = [
@@ -309,14 +311,14 @@ export function Studio() {
             </div>
             <label className="block">
               <span className="flex justify-between text-xs text-zinc-400">
-                Relevo <span className="font-mono text-zinc-200">{view.depth.toFixed(1)}</span>
+                Volume <span className="font-mono text-zinc-200">{view.depth.toFixed(2)}</span>
               </span>
               <input
-                data-control="relief"
+                data-control="volume"
                 type="range"
-                min={0.8}
-                max={7}
-                step={0.1}
+                min={0.35}
+                max={1.45}
+                step={0.05}
                 value={view.depth}
                 onChange={(event) => patchView({ depth: Number(event.target.value) })}
                 className="mt-2 w-full accent-white"
@@ -331,8 +333,8 @@ export function Studio() {
               Repor perspetiva
             </button>
             <p className="text-[11px] leading-5 text-zinc-500">
-              Arraste a vista para girar e use o scroll para aproximar. A arte ganha volume pelo relevo da
-              luminosidade.
+              Arraste a vista para girar e use o scroll para aproximar. A silhueta infla num volume 3D
+              arredondado, com frente e verso fechados.
             </p>
           </section>
 
