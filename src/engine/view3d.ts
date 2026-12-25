@@ -34,7 +34,7 @@ export const DEFAULT_VIEW3D: View3DOptions = {
   speed: 0.38,
   direction: 1,
   axis: "y",
-  depth: 5.4,
+  depth: 1,
 };
 
 export const DEFAULT_POSE: ViewPose = {

@@ -52,6 +52,12 @@ if (orbitYaw === orbitYawLater) {
   throw new Error("orbit animation did not change yaw");
 }
 
+await page.click("[data-sample='circulo']");
+await page.waitForTimeout(400);
+await page.click("[data-sample='morango']");
+await page.check("[data-control='original-colors']");
+await page.waitForTimeout(400);
+await page.uncheck("[data-control='original-colors']");
 await page.click("[data-sample='paisagem']");
 await page.waitForTimeout(300);
 await page.click("[data-style='ascii']");
