@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
 
 const out = "/tmp/glyph-preview";
+const baseUrl = process.env.GLYPH_PREVIEW_URL ?? "http://127.0.0.1:4321/";
 await mkdir(out, { recursive: true });
 
 const browser = await chromium.launch({
@@ -9,7 +10,7 @@ const browser = await chromium.launch({
   headless: true,
 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
-await page.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
+await page.goto(baseUrl, { waitUntil: "networkidle" });
 await page.waitForSelector("[data-canvas='preview']");
 await page.waitForTimeout(800);
 await page.screenshot({ path: `${out}/studio.png`, fullPage: true });
